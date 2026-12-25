@@ -2,7 +2,10 @@
   const $ = s => document.querySelector(s);
   const params = new URLSearchParams(location.search);
   const hashParams = new URLSearchParams(location.hash.slice(1));
-  const recipientMode = params.has('card')||hashParams.has('cardz')||hashParams.has('cardb');
+  const recipientMode = params.has('id')||params.has('card')||hashParams.has('cardz')||hashParams.has('cardb');
+  const supabaseUrl = 'https://gsubcowuiebigzkllcvu.supabase.co';
+  const supabasePublishableKey = 'sb_publishable_uPwHPTn8edKtZ3PE-72mkQ_DMF6jhu_';
+  const supabase = window.supabase?.createClient(supabaseUrl,supabasePublishableKey);
   const state = {design:'G1', inserts:[''], insertArtworks:[null], active:0, page:'front', font:'caveat', recipient:'', recipientAddress:'', cardTitle:'', sender:'', wax:true, stamp:true, customFront:null, customBack:null, customInside:null, layout:{envelopeTitle:{x:50,y:-12,size:14},recipient:{x:70,y:20,size:24},message:{x:10.8,y:7.1,w:78.5,h:79.2,size:16},signature:{x:25,y:91,size:18},cardTitle:{x:50,y:89,size:24}},recipientStep:0};
   const stage = $('#stage'), message = $('#message');
   let pendingUploads=[];
@@ -82,8 +85,8 @@
   function persistTemplates(){try{localStorage.setItem(templateStorageKey,JSON.stringify(templates));renderTemplates();return true}catch{toast('Browser storage is full. Export this card as JSON to keep it.');return false}}
   function renderTemplates(){
     const root=$('#templateList');root.replaceChildren();$('#templateCount').textContent=templates.length?`${templates.length} saved ${templates.length===1?'template':'templates'}`:'No saved templates yet';
-    if(!templates.length){const empty=document.createElement('p');empty.className='gallery-empty';empty.textContent='Save a card here to use or duplicate it later.';root.append(empty);return}
-    templates.forEach(template=>{const row=document.createElement('article');row.className='template-item';const thumb=document.createElement('img');thumb.className='template-thumb';thumb.src=template.data.customFront||`Photos/${template.data.design||'G1'}.png`;thumb.alt='';const info=document.createElement('div');info.className='template-info';const title=document.createElement('strong');title.textContent=template.name;const design=document.createElement('small');design.textContent=template.kind==='saved-card'?`${template.data.recipient||'Unaddressed card'}${template.data.recipientAddress?' · address saved':''}`:`${template.data.inserts?.length||1} ${(template.data.inserts?.length||1)===1?'insert':'inserts'}`;info.append(title,design);const actions=document.createElement('div');actions.className='template-actions';const use=document.createElement('button');use.textContent='Use';use.addEventListener('click',()=>{loadState(JSON.parse(JSON.stringify(template.data)));activeSavedCardId=template.kind==='saved-card'?template.id:null;updateSaveCardButton();toast(`Loaded “${template.name}”`)});const duplicate=document.createElement('button');duplicate.textContent='Duplicate';duplicate.addEventListener('click',()=>duplicateTemplate(template.id));const remove=document.createElement('button');remove.textContent='Delete';remove.addEventListener('click',()=>{templates=templates.filter(item=>item.id!==template.id);if(activeSavedCardId===template.id){activeSavedCardId=null;updateSaveCardButton()}persistTemplates();toast('Template deleted')});actions.append(use,duplicate,remove);row.append(thumb,info,actions);root.append(row)});
+    if(!templates.length){const empty=document.createElement('p');empty.className='gallery-empty';empty.textContent='Save a card or uploaded artwork here to use again later.';root.append(empty);return}
+    templates.forEach(template=>{const row=document.createElement('article');row.className='template-item';const thumb=document.createElement('img');thumb.className='template-thumb';thumb.src=template.data.customFront||template.data.customBack||template.data.insertArtworks?.find(Boolean)||`Photos/${template.data.design||'G1'}.png`;thumb.alt='';const info=document.createElement('div');info.className='template-info';const title=document.createElement('strong');title.textContent=template.name;const design=document.createElement('small');design.textContent=template.kind==='saved-card'?`${template.data.recipient||'Unaddressed card'}${template.data.recipientAddress?' · address saved':''}`:template.kind==='uploaded-template'?`Uploaded ${template.page} artwork`:`${template.data.inserts?.length||1} ${(template.data.inserts?.length||1)===1?'insert':'inserts'}`;info.append(title,design);const actions=document.createElement('div');actions.className='template-actions';const use=document.createElement('button');use.textContent='Use';use.addEventListener('click',()=>{loadState(JSON.parse(JSON.stringify(template.data)));activeSavedCardId=template.kind==='saved-card'?template.id:null;updateSaveCardButton();toast(`Loaded “${template.name}”`)});const duplicate=document.createElement('button');duplicate.textContent='Duplicate';duplicate.addEventListener('click',()=>duplicateTemplate(template.id));const remove=document.createElement('button');remove.textContent='Delete';remove.addEventListener('click',()=>{templates=templates.filter(item=>item.id!==template.id);if(activeSavedCardId===template.id){activeSavedCardId=null;updateSaveCardButton()}persistTemplates();toast('Template deleted')});actions.append(use,duplicate,remove);row.append(thumb,info,actions);root.append(row)});
   }
   function updateSaveCardButton(){const button=$('#saveCardBtn');button.firstChild.textContent=activeSavedCardId?'Update saved card ':'Save card to gallery ';button.title=activeSavedCardId?'Update the saved card you opened':'Save this card as a new gallery item'}
   function uniqueCopyName(name){let next=`${name} copy`,n=2;while(templates.some(item=>item.name===next)){next=`${name} copy ${n++}`}return next}
@@ -110,29 +113,65 @@
   $('#openBtn').addEventListener('click',()=>{state.page='front';paint();snow(50,52,12)});
   function renderUploadQueue(){
     const root=$('#uploadItems');root.replaceChildren();$('#uploadQueue').hidden=pendingUploads.length===0;
-    pendingUploads.forEach((item,index)=>{const row=document.createElement('div');row.className='upload-item';const preview=document.createElement('img');preview.src=item.data;preview.alt='';const name=document.createElement('span');name.className='upload-name';name.textContent=item.name;const select=document.createElement('select');select.setAttribute('aria-label',`Page type for ${item.name}`);select.innerHTML='<option value="">Choose page…</option><option value="front">Front</option><option value="back">Back</option><option value="insert">Insert</option>';select.value=item.kind||'';select.addEventListener('change',()=>{item.kind=select.value;$('#applyUploads').disabled=pendingUploads.some(file=>!file.kind)});row.append(preview,name,select);root.append(row)});
+    pendingUploads.forEach(item=>{const row=document.createElement('div');row.className='upload-item';const preview=document.createElement('img');preview.src=item.data;preview.alt='';const name=document.createElement('span');name.className='upload-name';name.textContent=item.name;const select=document.createElement('select');select.setAttribute('aria-label',`Page type for ${item.name}`);select.innerHTML='<option value="">Choose page…</option><option value="front">Front</option><option value="back">Back</option><option value="insert">Insert</option>';select.value=item.kind||'';select.addEventListener('change',()=>{item.kind=select.value;$('#applyUploads').disabled=!pendingUploads.length||pendingUploads.some(file=>!file.kind)});const choice=document.createElement('label');choice.className='upload-template-choice';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=!!item.saveAsTemplate;checkbox.addEventListener('change',()=>{item.saveAsTemplate=checkbox.checked});choice.append(checkbox,document.createTextNode(' Save as reusable template'));row.append(preview,name,select,choice);root.append(row)});
     $('#applyUploads').disabled=!pendingUploads.length||pendingUploads.some(file=>!file.kind);
   }
-  $('#artUpload').addEventListener('change',async e=>{const files=[...e.target.files];if(!files.length)return;const read=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});try{pendingUploads.push(...await Promise.all(files.map(async file=>({name:file.name,data:await read(file),kind:''}))));renderUploadQueue()}catch{toast('Could not read that image')}e.target.value=''});
-  $('#applyUploads').addEventListener('click',()=>{saveMessage();for(const item of pendingUploads){if(item.kind==='front')state.customFront=item.data;else if(item.kind==='back')state.customBack=item.data;else if(item.kind==='insert'){state.inserts.push('');state.insertArtworks.push(item.data)}}if(pendingUploads.some(item=>item.kind==='insert')){state.active=state.inserts.length-1;state.page='insert'}pendingUploads=[];renderUploadQueue();paint();toast('Images assigned to their card pages')});
+  $('#artUpload').addEventListener('change',async e=>{const files=[...e.target.files];if(!files.length)return;const read=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});try{pendingUploads.push(...await Promise.all(files.map(async file=>({name:file.name,data:await read(file),kind:'',saveAsTemplate:false}))));renderUploadQueue()}catch{toast('Could not read that image')}e.target.value=''});
+  function uploadedTemplate(item){
+    const data=JSON.parse(JSON.stringify(state)),baseName=item.name.replace(/\.[^.]+$/,'').trim()||'Uploaded artwork';
+    data.recipient='';data.recipientAddress='';data.cardTitle='';data.sender='';data.inserts=[''];data.insertArtworks=[null];
+    data.customFront=null;data.customBack=null;data.customInside=null;data.active=0;data.page='front';data.recipientStep=0;
+    if(item.kind==='front')data.customFront=item.data;
+    else if(item.kind==='back')data.customBack=item.data;
+    else if(item.kind==='insert')data.insertArtworks=[item.data];
+    return {id:crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random()}`,name:baseName.slice(0,48),kind:'uploaded-template',page:item.kind,data};
+  }
+  $('#applyUploads').addEventListener('click',async()=>{
+    $('#applyUploads').disabled=true;
+    saveMessage();
+    const uploadedTemplates=[];
+    for(const item of pendingUploads){
+      if(item.kind==='front')state.customFront=item.data;
+      else if(item.kind==='back')state.customBack=item.data;
+      else if(item.kind==='insert'){state.inserts.push('');state.insertArtworks.push(item.data)}
+      if(item.saveAsTemplate)uploadedTemplates.push(uploadedTemplate({...item,data:await compactShareImage(item.data)}));
+    }
+    if(pendingUploads.some(item=>item.kind==='insert')){state.active=state.inserts.length-1;state.page='insert'}
+    pendingUploads=[];renderUploadQueue();paint();
+    if(uploadedTemplates.length){templates.unshift(...uploadedTemplates);if(persistTemplates())toast(`${uploadedTemplates.length} image ${uploadedTemplates.length===1?'template':'templates'} saved to your gallery`)}else toast('Images assigned to their card pages');
+  });
   $('#clearUploads').addEventListener('click',()=>{pendingUploads=[];renderUploadQueue()});
   function cardData(){saveMessage();return {...state,recipientStep:0}}
   async function compactShareImage(source){
     if(typeof source!=='string'||!source.startsWith('data:image/'))return source;
     try{const original=await fetch(source).then(response=>response.blob()),bitmap=await createImageBitmap(original),ratio=Math.min(1,1800/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();const webp=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.88));if(!webp||webp.size>=original.size)return source;const bytes=new Uint8Array(await webp.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return `data:image/webp;base64,${btoa(binary)}`}catch{return source}
   }
-  async function shareURL(){
-    const publicCard=cardData();delete publicCard.recipientAddress;
-    for(const key of ['customFront','customBack','customInside'])publicCard[key]=await compactShareImage(publicCard[key]);
-    if(Array.isArray(publicCard.insertArtworks))publicCard.insertArtworks=await Promise.all(publicCard.insertArtworks.map(compactShareImage));
-    const json=JSON.stringify(publicCard);let bytes=new TextEncoder().encode(json),key='cardz';
-    if('CompressionStream' in window){try{const compressed=await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer();bytes=new Uint8Array(compressed)}catch{key='cardb'}}else key='cardb';
-    let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
-    const encoded=btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-    return `${location.href.split('#')[0].split('?')[0]}#${key}=${encoded}`;
+  function newShareSlug(){const bytes=crypto.getRandomValues(new Uint8Array(9));return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+  async function uploadShareImage(source,slug,name){
+    if(typeof source!=='string'||!source.startsWith('data:image/'))return source;
+    const compacted=await compactShareImage(source),blob=await fetch(compacted).then(response=>response.blob());
+    const extension=blob.type==='image/webp'?'webp':blob.type==='image/png'?'png':blob.type==='image/gif'?'gif':'jpg';
+    const path=`${slug}/${name}.${extension}`;
+    const {error}=await supabase.storage.from('card-art').upload(path,blob,{contentType:blob.type,upsert:false});
+    if(error)throw error;
+    return supabase.storage.from('card-art').getPublicUrl(path).data.publicUrl;
   }
-  $('#shareBtn').addEventListener('click',async()=>{const url=await shareURL();if(navigator.share){try{await navigator.share({title:state.cardTitle||'A little something for you',text:'A greeting card, sent with love.',url});return}catch(error){if(error.name==='AbortError')return}}try{await navigator.clipboard.writeText(url);toast(url.length>8000?'Copied. This public link is long because it includes uploaded artwork.':'Public card link copied')}catch{prompt('Copy your public card link:',url)}});
-  $('#emailBtn').addEventListener('click',async()=>{const who=state.recipient?` for ${state.recipient}`:'',url=await shareURL();location.href=`mailto:?subject=${encodeURIComponent(`A little something for you${who}`)}&body=${encodeURIComponent(`I made you a little greeting card. Open it here:\n\n${url}`)}`});
+  async function shareURL(){
+    if(!supabase)throw new Error('The Supabase client did not load. Check the Supabase script in index.html.');
+    const sourceCard=cardData();delete sourceCard.recipientAddress;
+    for(let attempt=0;attempt<3;attempt++){
+      const slug=newShareSlug(),publicCard=JSON.parse(JSON.stringify(sourceCard));
+      for(const key of ['customFront','customBack','customInside'])publicCard[key]=await uploadShareImage(publicCard[key],slug,key);
+      if(Array.isArray(publicCard.insertArtworks))publicCard.insertArtworks=await Promise.all(publicCard.insertArtworks.map((image,index)=>uploadShareImage(image,slug,`insert-${index+1}`)));
+      const {error}=await supabase.from('cards').insert({slug,data:publicCard});
+      if(!error)return `${location.origin}${location.pathname}?id=${encodeURIComponent(slug)}`;
+      if(error.code!=='23505'||attempt===2)throw error;
+    }
+    throw new Error('Could not generate a unique card link. Please try again.');
+  }
+  async function shareOrCopy(){try{const url=await shareURL();if(navigator.share){try{await navigator.share({title:state.cardTitle||'A little something for you',text:'A greeting card, sent with love.',url});return}catch(error){if(error.name==='AbortError')return}}try{await navigator.clipboard.writeText(url);toast('Public card link copied')}catch{prompt('Copy your public card link:',url)}}catch(error){console.error(error);toast(error.message||'Could not create the card link. Check Supabase table and Storage policies.')}}
+  $('#shareBtn').addEventListener('click',shareOrCopy);
+  $('#emailBtn').addEventListener('click',async()=>{try{const who=state.recipient?` for ${state.recipient}`:'',url=await shareURL();location.href=`mailto:?subject=${encodeURIComponent(`A little something for you${who}`)}&body=${encodeURIComponent(`I made you a little greeting card. Open it here:\n\n${url}`)}`}catch(error){console.error(error);toast(error.message||'Could not create the card link. Check Supabase table and Storage policies.')}});
   $('#exportBtn').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(cardData(),null,2)],{type:'application/json'});download(blob,'dearly-card.json');toast('Card design exported')});
   $('#importBtn').addEventListener('click',()=>$('#importFile').click());
   $('#saveTemplateBtn').addEventListener('click',()=>{$('#templateSaveForm').hidden=false;$('#templateName').value=String(state.cardTitle||'').trim()||`${String(state.recipient||'').trim()||'Untitled'} card`;$('#templateName').focus();$('#templateName').select()});
@@ -146,7 +185,7 @@
   function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
   function drawImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=url})}
   $('#downloadBtn').addEventListener('click',async()=>{try{saveMessage();const w=900,h=1225,pages=2+state.inserts.length,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');canvas.width=w*2;canvas.height=h*Math.ceil(pages/2);const front=await drawImage(state.customFront||`Photos/${state.design}.png`);ctx.drawImage(front,0,0,w,h);if(state.customBack){const back=await drawImage(state.customBack);ctx.drawImage(back,w,0,w,h)}else{ctx.fillStyle='#f5ead3';ctx.fillRect(w,0,w,h)}for(let i=0;i<state.inserts.length;i++){const art=await drawImage(state.insertArtworks[i]||state.customInside||`Photos/${state.design}-1.png`),slot=i+2,x=(slot%2)*w,y=Math.floor(slot/2)*h,layout=state.layout.message;ctx.drawImage(art,x,y,w,h);ctx.fillStyle='#574936';ctx.font=`${Math.round(layout.size*w/260)}px ${state.font==='caveat'?'cursive':state.font==='serif'?'Georgia':state.font==='sans'?'sans-serif':'cursive'}`;ctx.textBaseline='middle';wrapLines(state.inserts[i]).slice(0,8).forEach((line,j)=>ctx.fillText(line,x+w*layout.x/100,y+h*(layout.y/100+(j+.5)*layout.h/800),w*layout.w/100));if(state.sender){ctx.textAlign='left';ctx.font=`${Math.round(state.layout.signature.size*w/260)}px cursive`;ctx.fillText(`— ${state.sender}`,x+w*state.layout.signature.x/100,y+h*state.layout.signature.y/100);ctx.textAlign='left'}}canvas.toBlob(blob=>download(blob,'dearly-pages.png'),'image/png');toast('Card pages are downloading')}catch{toast('Could not create the PNG. Try again in a moment.')}});
-  if(recipientMode){document.body.classList.add('recipient-view');(async()=>{try{if(params.has('card')){const data=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(params.get('card'))))));loadState(data)}else{const encoded=(hashParams.get('cardz')||hashParams.get('cardb')).replace(/-/g,'+').replace(/_/g,'/'),binary=atob(encoded.padEnd(Math.ceil(encoded.length/4)*4,'=')),packed=Uint8Array.from(binary,ch=>ch.charCodeAt(0));let decoded;if(hashParams.has('cardz')){const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'));decoded=await new Response(stream).text()}else decoded=new TextDecoder().decode(packed);loadState(JSON.parse(decoded))}}catch{toast('This card link could not be opened')}})()}
+  if(recipientMode){document.body.classList.add('recipient-view');(async()=>{try{if(params.has('id')){const {data,error}=await supabase.from('cards').select('data').eq('slug',params.get('id')).single();if(error)throw error;loadState(data.data)}else if(params.has('card')){const data=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(params.get('card'))))));loadState(data)}else{const encoded=(hashParams.get('cardz')||hashParams.get('cardb')).replace(/-/g,'+').replace(/_/g,'/'),binary=atob(encoded.padEnd(Math.ceil(encoded.length/4)*4,'=')),packed=Uint8Array.from(binary,ch=>ch.charCodeAt(0));let decoded;if(hashParams.has('cardz')){const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'));decoded=await new Response(stream).text()}else decoded=new TextDecoder().decode(packed);loadState(JSON.parse(decoded))}}catch(error){console.error(error);toast('This card link could not be opened. Check Supabase setup or the link.')}})()}
   const wand=document.createElement('div');wand.className='wand';wand.textContent='❄';document.body.append(wand);let last=0;
   document.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||recipientMode)return;wand.style.left=`${e.clientX}px`;wand.style.top=`${e.clientY}px`;wand.classList.add('active');if(Date.now()-last>90){const f=document.createElement('span');f.className='flake';f.textContent=Math.random()>.5?'✧':'·';f.style.cssText=`--x:${e.clientX/window.innerWidth*100}%;--y:${e.clientY/window.innerHeight*100}%;--dx:${Math.round((Math.random()-.5)*55)}px;--size:${8+Math.random()*8}px`;$('.snow-layer').append(f);setTimeout(()=>f.remove(),2600);last=Date.now()}});
   renderTemplates();paint();
