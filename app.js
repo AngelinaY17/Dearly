@@ -76,9 +76,10 @@
       const rect=element.getBoundingClientRect(),parent=element.parentElement.getBoundingClientRect(),layout=state.layout[key];
       const resizing=event.clientX>rect.right-30&&event.clientY>rect.bottom-30;
       event.preventDefault();event.stopPropagation();
+      element.setPointerCapture(event.pointerId);element.classList.add('dragging');
       const startX=event.clientX,startY=event.clientY,start={...layout};
       const move=e=>{if(e.pointerId!==event.pointerId)return;const dx=e.clientX-startX,dy=e.clientY-startY;if(resizing){layout.size=Math.max(10,Math.min(48,start.size+(dx+dy)/8));if(key==='message'){layout.w=Math.max(35,Math.min(95,start.w+dx/parent.width*100));layout.h=Math.max(40,Math.min(90,start.h+dy/parent.height*100))}}else{layout.x=Math.max(-5,Math.min(105,start.x+dx/parent.width*100));layout.y=Math.max(-25,Math.min(105,start.y+dy/parent.height*100))}applyTextLayouts()};
-      const done=e=>{if(e.pointerId!==event.pointerId)return;document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',done);document.removeEventListener('pointercancel',done)};
+      const done=e=>{if(e.pointerId!==event.pointerId)return;document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',done);document.removeEventListener('pointercancel',done);element.classList.remove('dragging')};
       document.addEventListener('pointermove',move);document.addEventListener('pointerup',done);document.addEventListener('pointercancel',done);
     });
   }

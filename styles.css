@@ -26,4 +26,4 @@
 .env-front .recipient-preview{left:70%;top:20%;right:auto;bottom:auto;transform:translate(-50%,-50%);font-size:clamp(17px,2.4vw,24px);white-space:nowrap}.envelope-title:empty,.recipient-card-title:empty{display:none}
 .recipient-card .card-wrap,.recipient-inside .card-wrap{width:min(52vh,592px,73.6vw)}
 .stage:not(.recipient-envelope):not(.recipient-card):not(.recipient-inside) .editable-text::after{right:-10px;bottom:-10px;width:19px;height:19px;border-radius:2px;box-shadow:0 1px 5px #37261977}
-body:not(.recipient-view) .stage-hint{display:none}.stage:not(.recipient-envelope):not(.recipient-card):not(.recipient-inside) .editable-text{pointer-events:auto;z-index:6}
+body:not(.recipient-view) .stage-hint{display:none}.stage:not(.recipient-envelope):not(.recipient-card):not(.recipient-inside) .editable-text{pointer-events:auto;z-index:6}.stage:not(.recipient-envelope):not(.recipient-card):not(.recipient-inside) .editable-text.dragging{cursor:grabbing;z-index:20!important}
