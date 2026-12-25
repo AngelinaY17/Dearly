@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#243c32">
+  <title>Dearly — Sent with love</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="snow-layer" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Dearly home"><span class="brand-mark">d</span><span>dearly<small>sent with love</small></span></a>
+    <div class="top-actions"><button class="quiet" id="saveTemplateBtn">Save template</button><button class="quiet" id="importBtn">Import card</button><button class="quiet" id="exportBtn">Export card</button><input id="importFile" type="file" accept="application/json" hidden></div>
+  </header>
+  <main>
+    <section class="intro"><p class="eyebrow">A little winter magic</p><h1>Make it mean <em>something.</em></h1><p>Choose a card, add your words, and send a little warmth their way.</p></section>
+    <div class="workspace">
+      <aside class="panel editor">
+        <div class="panel-head"><span class="step">01</span><div><h2>Your card</h2><p>Pick a design to begin</p></div></div>
+        <div class="designs" role="radiogroup" aria-label="Card design">
+          <button class="design selected" data-design="G1" role="radio" aria-checked="true"><img src="Photos/G1.png" alt="Merry Christmas with a little blue forest friend"><span>Winter friends</span><i>Selected</i></button>
+          <button class="design" data-design="G2" role="radio" aria-checked="false"><img src="Photos/G2.png" alt="Merry Christmas with a cozy forest friend"><span>Cozy Christmas</span><i>Select</i></button>
+        </div>
+        <label class="upload-link" for="artUpload">＋ Upload artwork and assign its page</label><input id="artUpload" type="file" accept="image/*" multiple hidden>
+        <section class="upload-queue" id="uploadQueue" hidden><p>Choose where each image belongs:</p><div id="uploadItems"></div><div class="upload-queue-actions"><button class="text-button" id="clearUploads">Clear</button><button class="apply-uploads" id="applyUploads" disabled>Apply images</button></div></section>
+        <section class="template-gallery" aria-label="Saved card templates">
+          <div class="template-heading"><div><h3>My gallery</h3><span id="templateCount">No saved templates yet</span></div><button class="gallery-toggle" id="galleryToggle" aria-expanded="true" aria-label="Collapse template gallery">−</button></div>
+          <div class="template-save-form" id="templateSaveForm" hidden><input id="templateName" type="text" maxlength="48" aria-label="Template name" placeholder="Name this template"><button id="confirmSaveTemplate">Save</button><button class="cancel-save" id="cancelSaveTemplate">Cancel</button></div>
+          <div class="template-list" id="templateList"></div>
+        </section>
+        <hr>
+        <div class="panel-head compact"><span class="step">02</span><div><h2>Your message</h2><p>Make it sound like you</p></div></div>
+        <label class="field-label" for="message">Inside insert <span id="insertCount">1 of 1</span></label>
+        <textarea id="message" rows="5" placeholder="Write something lovely…"></textarea>
+        <div class="insert-nav" id="insertNav" aria-label="Message inserts"></div>
+        <div class="insert-row"><button class="text-button" id="addInsert">＋ Add another insert</button><button class="icon-button" id="removeInsert" title="Remove this insert" aria-label="Remove this insert">−</button></div>
+        <label class="field-label" for="fontChoice">Handwriting</label>
+        <select id="fontChoice"><option value="caveat">Caveat · playful</option><option value="serif">Georgia · classic</option><option value="cursive">Cursive · flowing</option><option value="sans">Clean · simple</option></select>
+        <hr>
+        <div class="panel-head compact"><span class="step">03</span><div><h2>Send it with care</h2><p>Who’s getting your note?</p></div></div>
+        <label class="field-label" for="recipient">Recipient name</label><input id="recipient" type="text" placeholder="A very lovely person">
+        <label class="field-label" for="recipientAddress">Recipient address</label><textarea id="recipientAddress" rows="3" placeholder="Street address&#10;City, State ZIP"></textarea>
+        <label class="field-label" for="cardTitle">Envelope title</label><input id="cardTitle" type="text" maxlength="48" placeholder="A little winter magic">
+        <label class="field-label" for="sender">From</label><input id="sender" type="text" placeholder="Your name">
+        <div class="envelope-options"><label><input id="waxToggle" type="checkbox" checked> Wax seal</label><label><input id="stampToggle" type="checkbox" checked> Postage stamp</label></div>
+        <button class="save-card-button" id="saveCardBtn">Save card to gallery <span>♡</span></button>
+      </aside>
+      <section class="preview-column">
+        <div class="preview-heading"><div><span class="eyebrow">A preview for you</span><h2>Made just for them</h2></div></div>
+        <div class="page-controls" id="pageControls" aria-label="Card page"><button class="page-button" data-page="envelope">Envelope</button><button class="page-button active" data-page="front">Front</button><button class="page-button" data-page="back">Back</button><button class="page-button" data-page="insert">Insert <span id="pageInsertNumber">1</span></button></div>
+        <p class="layout-hint">Drag text to move it; drag its corner handle to resize.</p>
+        <div class="stage" id="stage">
+          <div class="envelope-group" id="envelopeGroup"><div class="envelope-title editable-text" id="envelopeTitlePreview"></div><div class="envelope" id="envelope" role="button" tabindex="0" aria-label="Open the greeting card"><div class="env-back"></div><div class="env-flap"></div><div class="env-front"><img class="envelope-art" src="Photos/Envelope-seal.png" alt=""><div class="env-lines"></div><div class="recipient-preview editable-text" id="recipientPreview">A very lovely person</div><img class="stamp" id="stamp" src="Photos/stamp.png" alt="Postage stamp"></div><div class="seal" id="seal">D</div></div></div>
+          <div class="card-wrap" id="cardWrap"><div class="card-shadow"></div><div class="card" id="card"><img class="card-art" id="cardArt" src="Photos/G1.png" alt="Selected greeting card"><div class="back-placeholder" id="backPlaceholder"><span>dearly</span><small>sent with love</small></div><div class="inside-message editable-text" id="insideMessage"></div><div class="inside-sign editable-text" id="insideSign"></div></div></div>
+          <div class="sparkles" id="sparkles" aria-hidden="true"></div>
+          <div class="recipient-card-title editable-text" id="recipientCardTitle"></div>
+          <span class="stage-hint" id="stageHint">Click the envelope to open</span>
+        </div>
+        <div class="send-actions"><button class="primary" id="openBtn">Open your card <span>✧</span></button><button class="secondary" id="downloadBtn">Download PNG <span>↓</span></button><button class="secondary" id="shareBtn">Share a link <span>↗</span></button><button class="secondary" id="emailBtn">Email <span>✉</span></button></div>
+        <p class="delivery-note" id="deliveryNote">Your card is yours to send. Share a link or save a keepsake.</p>
+      </section>
+    </div>
+    <footer>Made slowly, sent dearly <span>✳</span></footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
