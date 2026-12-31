@@ -49,6 +49,13 @@
       <section class="preview-column">
         <div class="preview-heading"><div><span class="eyebrow">A preview for you</span><h2>Made just for them</h2></div></div>
         <div class="page-controls" id="pageControls" aria-label="Card page"><button class="page-button" data-page="envelope">Envelope</button><button class="page-button active" data-page="front">Front</button><button class="page-button" data-page="back">Back</button><button class="page-button" data-page="insert">Insert <span id="pageInsertNumber">1</span></button></div>
+        <div class="card-format" id="cardFormat">
+          <label for="cardSize">Card size</label>
+          <select id="cardSize"><option value="original">Original proportions</option><option value="4x6">4 × 6 inches</option></select>
+          <button class="rotate-button" id="rotateLeft" type="button" aria-label="Rotate current page counterclockwise" title="Rotate current page counterclockwise">↶</button>
+          <button class="rotate-button" id="rotateRight" type="button" aria-label="Rotate current page clockwise" title="Rotate current page clockwise">↷</button>
+          <span id="pageDimensions" aria-live="polite"></span>
+        </div>
         <p class="layout-hint">Grab a text box and drag it anywhere across the card or envelope. Drag its corner to resize.</p>
         <div class="stage" id="stage">
           <div class="envelope-group" id="envelopeGroup"><div class="envelope-title editable-text" id="envelopeTitlePreview"></div><div class="envelope" id="envelope" role="button" tabindex="0" aria-label="Open the greeting card"><div class="env-back"></div><div class="env-flap"></div><div class="env-front"><img class="envelope-art" src="Photos/Envelope-seal.png" alt=""><div class="env-lines"></div><div class="recipient-preview editable-text" id="recipientPreview">A very lovely person</div><img class="stamp" id="stamp" src="Photos/stamp.png" alt="Postage stamp"></div><div class="seal" id="seal">D</div></div></div>

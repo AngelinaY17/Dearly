@@ -7,6 +7,8 @@
   const supabasePublishableKey = 'sb_publishable_uPwHPTn8edKtZ3PE-72mkQ_DMF6jhu_';
   const supabase = window.supabase?.createClient(supabaseUrl,supabasePublishableKey);
   const state = {design:'G1', inserts:[''], insertArtworks:[null], active:0, page:'front', font:'caveat', recipient:'', recipientAddress:'', cardTitle:'', sender:'', wax:true, stamp:true, customFront:null, customBack:null, customInside:null, layout:{envelopeTitle:{x:50,y:-12,size:14},recipient:{x:70,y:20,size:24},message:{x:10.8,y:7.1,w:78.5,h:79.2,size:16},signature:{x:25,y:91,size:18},cardTitle:{x:50,y:89,size:24}},recipientStep:0};
+  state.cardSize='original';
+  state.rotations={front:0,back:0,inserts:[0]};
   const stage = $('#stage'), message = $('#message');
   let pendingUploads=[];
   const templateStorageKey='dearly.saved-templates.v1';
@@ -34,6 +36,50 @@
     box.style.fontFamily=fontStack();
     $('#insideSign').textContent=state.sender?`— ${state.sender}`:'';
   }
+  function pageSource(page,index=state.active){
+    if(page==='front')return state.customFront||'Photos/'+state.design+'.png';
+    if(page==='back')return state.customBack||pageSource('front');
+    return state.insertArtworks[index]||state.customInside||'Photos/'+state.design+'-'+(state.design==='G2'?'2':'1')+'.png';
+  }
+  function pageRotation(page,index=state.active){
+    return page==='insert'?state.rotations.inserts[index]||0:state.rotations[page]||0;
+  }
+  function pageGeometry(width,height,rotation){
+    const sideways=rotation%180!==0;
+    if(state.cardSize==='4x6') [width,height]=width>height?[1800,1200]:[1200,1800];
+    return {width:sideways?height:width,height:sideways?width:height,rotation,sideways};
+  }
+  function updateCardGeometry(){
+    const image=$('#cardArt'),wrap=$('#cardWrap');
+    const rotation=pageRotation(state.page);
+    const {width,height,sideways}=pageGeometry(image.naturalWidth||436,image.naturalHeight||594,rotation);
+    const ratio=width/height,frame=recipientMode?28:0;
+    const maxWidth=recipientMode?Math.min(stage.clientWidth*.88,740):Math.min(stage.clientWidth*.82,430);
+    const maxHeight=recipientMode?stage.clientHeight*.79:stage.clientHeight-76;
+    const displayWidth=Math.max(1,Math.min(maxWidth-frame,(maxHeight-frame)*ratio));
+    const displayHeight=displayWidth/ratio;
+    wrap.style.width=(displayWidth+frame)+'px';
+    wrap.style.height=(displayHeight+frame)+'px';
+    image.style.width=(sideways?displayHeight:displayWidth)+'px';
+    image.style.height=(sideways?displayWidth:displayHeight)+'px';
+    image.style.transform='translate(-50%,-50%) rotate('+rotation+'deg)';
+    $('#cardSize').value=state.cardSize;
+    $('#cardFormat').hidden=state.page==='envelope';
+    $('#pageDimensions').textContent=state.cardSize==='4x6'?(width===1200?'4 × 6':'6 × 4')+' in':width===height?'Square':width>height?'Landscape':'Portrait';
+    applyTextLayouts();
+  }
+  function rotatePage(amount){
+    if(state.page==='envelope')return;
+    const next=(pageRotation(state.page)+amount+360)%360;
+    if(state.page==='insert')state.rotations.inserts[state.active]=next;
+    else state.rotations[state.page]=next;
+    updateCardGeometry();
+  }
+  $('#rotateLeft').addEventListener('click',()=>rotatePage(-90));
+  $('#rotateRight').addEventListener('click',()=>rotatePage(90));
+  $('#cardSize').addEventListener('change',event=>{state.cardSize=event.target.value;updateCardGeometry()});
+  $('#cardArt').addEventListener('load',updateCardGeometry);
+  new ResizeObserver(updateCardGeometry).observe(stage);
   function paint(){
     message.value=state.inserts[state.active]||'';
     $('#insertCount').textContent=`${state.active+1} of ${state.inserts.length}`;
@@ -44,13 +90,14 @@
     const image=$('#cardArt'), back=$('#backPlaceholder');
     stage.classList.toggle('editor-envelope-preview',!recipientMode&&state.page==='envelope');stage.classList.toggle('editor-front-preview',!recipientMode&&state.page==='front');
     if(state.page==='envelope'){image.style.display='none';back.style.display='none';$('#insideMessage').style.display='none';$('#insideSign').style.display='none'}
-    else if(state.page==='front'){image.src=state.customFront||`Photos/${state.design}.png`;image.style.display='block';back.style.display='none';$('#insideMessage').style.display='none';$('#insideSign').style.display='none'}
+    else if(state.page==='front'){image.src=pageSource('front');image.style.display='block';back.style.display='none';$('#insideMessage').style.display='none';$('#insideSign').style.display='none'}
     else if(state.page==='back'){
-      if(state.customBack){image.src=state.customBack;image.style.display='block';back.style.display='none'}
+      image.src=pageSource('back');
+      if(state.customBack){image.style.display='block';back.style.display='none'}
       else{image.style.display='none';back.style.display='grid'}
       $('#insideMessage').style.display='none';$('#insideSign').style.display='none';
     }else{
-      image.src=state.insertArtworks[state.active]||state.customInside||`Photos/${state.design}-1.png`;image.style.display='block';back.style.display='none';paintMessage();$('#insideMessage').style.display='grid';$('#insideSign').style.display=state.sender?'block':'none';
+      image.src=pageSource('insert');image.style.display='block';back.style.display='none';paintMessage();$('#insideMessage').style.display='grid';$('#insideSign').style.display=state.sender?'block':'none';
     }
     document.querySelectorAll('.page-button').forEach(b=>b.classList.toggle('active',b.dataset.page===state.page));
     const title=String(state.cardTitle||'').trim();
@@ -59,7 +106,7 @@
     stage.classList.toggle('recipient-envelope',recipientMode&&state.recipientStep===0);
     stage.classList.toggle('recipient-card',recipientMode&&state.recipientStep===1);
     stage.classList.toggle('recipient-inside',recipientMode&&state.recipientStep===2);
-    applyTextLayouts();
+    updateCardGeometry();
     $('#stageHint').textContent=recipientMode?'':state.page==='insert'?'Your message follows the lines on the insert':`${state.page[0].toUpperCase()+state.page.slice(1)} page`;
   }
   function saveMessage(){state.inserts[state.active]=message.value}
@@ -94,11 +141,11 @@
   function duplicateTemplate(id){const source=templates.find(item=>item.id===id);if(!source)return;templates.unshift({id:crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random()}`,name:uniqueCopyName(source.name),kind:source.kind,data:JSON.parse(JSON.stringify(source.data))});if(persistTemplates())toast('Template duplicated')}
   function toast(text){const t=document.createElement('div');t.className='toast';t.textContent=text;document.body.append(t);setTimeout(()=>t.remove(),2300)}
   function snow(x,y,n=8){for(let i=0;i<n;i++){const f=document.createElement('span');f.className='flake';f.textContent=['❄','✧','·','❅'][Math.floor(Math.random()*4)];f.style.setProperty('--x',`${Math.max(2,Math.min(96,x+(Math.random()-.5)*18))}%`);f.style.setProperty('--y',`${Math.max(3,Math.min(95,y+(Math.random()-.5)*12))}%`);f.style.setProperty('--dx',`${Math.round((Math.random()-.5)*170)}px`);f.style.setProperty('--size',`${10+Math.random()*15}px`);$('#sparkles').append(f);setTimeout(()=>f.remove(),2600)}}
-  document.querySelectorAll('.design').forEach(b=>b.addEventListener('click',()=>{state.design=b.dataset.design;state.customFront=state.customBack=state.customInside=null;state.insertArtworks=state.inserts.map(()=>null);paint()}));
+  document.querySelectorAll('.design').forEach(b=>b.addEventListener('click',()=>{state.design=b.dataset.design;state.customFront=state.customBack=state.customInside=null;state.insertArtworks=state.inserts.map(()=>null);state.rotations={front:0,back:0,inserts:state.inserts.map(()=>0)};paint()}));
   document.querySelectorAll('.page-button').forEach(b=>b.addEventListener('click',()=>{saveMessage();state.page=b.dataset.page;paint()}));
   message.addEventListener('input',()=>{if(wrapLines(message.value,31,9).length>8){message.value=state.inserts[state.active]||'';toast('This insert fits eight ruled lines. Add another insert to continue.');return}state.inserts[state.active]=message.value;if(state.page==='insert')paintMessage()});
-  $('#addInsert').addEventListener('click',()=>{saveMessage();state.inserts.push('');state.insertArtworks.push(null);state.active=state.inserts.length-1;state.page='insert';paint();message.focus()});
-  $('#removeInsert').addEventListener('click',()=>{if(state.inserts.length<2)return;state.inserts.splice(state.active,1);state.insertArtworks.splice(state.active,1);state.active=Math.max(0,state.active-1);state.page='insert';paint()});
+  $('#addInsert').addEventListener('click',()=>{saveMessage();state.inserts.push('');state.insertArtworks.push(null);state.rotations.inserts.push(0);state.active=state.inserts.length-1;state.page='insert';paint();message.focus()});
+  $('#removeInsert').addEventListener('click',()=>{if(state.inserts.length<2)return;state.inserts.splice(state.active,1);state.insertArtworks.splice(state.active,1);state.rotations.inserts.splice(state.active,1);state.active=Math.max(0,state.active-1);state.page='insert';paint()});
   $('#fontChoice').addEventListener('change',e=>{state.font=e.target.value;paint()});
   $('#recipient').addEventListener('input',e=>{state.recipient=e.target.value;$('#recipientPreview').textContent=state.recipient||'A very lovely person'});
   $('#recipientAddress').addEventListener('input',e=>{state.recipientAddress=e.target.value});
@@ -107,10 +154,10 @@
   for(const [selector,key] of [['#envelopeTitlePreview','envelopeTitle'],['#recipientPreview','recipient'],['#insideMessage','message'],['#insideSign','signature'],['#recipientCardTitle','cardTitle']])bindTextBox($(selector),key);
   $('#waxToggle').addEventListener('change',e=>{state.wax=e.target.checked;paint()});$('#stampToggle').addEventListener('change',e=>{state.stamp=e.target.checked;paint()});
   function flipAnimation(){stage.classList.remove('page-flip');void stage.offsetWidth;stage.classList.add('page-flip');setTimeout(()=>stage.classList.remove('page-flip'),850)}
-  function revealEnvelope(){state.recipientStep=1;state.page='front';paint();flipAnimation();snow(50,65,26);setTimeout(()=>snow(50,52,15),450)}
+  function revealEnvelope(){state.recipientStep=1;state.active=0;state.page='front';paint();flipAnimation();snow(50,65,26);setTimeout(()=>snow(50,52,15),450)}
   $('#envelope').addEventListener('click',()=>{if(recipientMode)revealEnvelope()});
   $('#envelope').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&recipientMode){e.preventDefault();revealEnvelope()}});
-  $('#cardWrap').addEventListener('click',()=>{if(!recipientMode||state.recipientStep<1)return;state.recipientStep=state.recipientStep===1?2:1;state.page=state.recipientStep===2?'insert':'front';paint();flipAnimation();snow(50,50,12)});
+  $('#cardWrap').addEventListener('click',()=>{if(!recipientMode||state.recipientStep<1)return;if(state.page==='front'){state.active=0;state.page='insert'}else if(state.page==='insert'&&state.active<state.inserts.length-1){state.active++}else if(state.page==='insert'&&state.customBack){state.page='back'}else{state.page='front'}state.recipientStep=state.page==='insert'?2:1;paint();flipAnimation();snow(50,50,12)});
   $('#openBtn').addEventListener('click',()=>{state.page='front';paint();snow(50,52,12)});
   function renderUploadQueue(){
     const root=$('#uploadItems');root.replaceChildren();$('#uploadQueue').hidden=pendingUploads.length===0;
@@ -121,7 +168,7 @@
   function uploadedTemplate(item){
     const data=JSON.parse(JSON.stringify(state)),baseName=item.name.replace(/\.[^.]+$/,'').trim()||'Uploaded artwork';
     data.recipient='';data.recipientAddress='';data.cardTitle='';data.sender='';data.inserts=[''];data.insertArtworks=[null];
-    data.customFront=null;data.customBack=null;data.customInside=null;data.active=0;data.page='front';data.recipientStep=0;
+    data.rotations={front:0,back:0,inserts:[0]};data.customFront=null;data.customBack=null;data.customInside=null;data.active=0;data.page='front';data.recipientStep=0;
     if(item.kind==='front')data.customFront=item.data;
     else if(item.kind==='back')data.customBack=item.data;
     else if(item.kind==='insert')data.insertArtworks=[item.data];
@@ -132,12 +179,12 @@
     saveMessage();
     const uploadedTemplates=[];
     for(const item of pendingUploads){
-      if(item.kind==='front')state.customFront=item.data;
-      else if(item.kind==='back')state.customBack=item.data;
-      else if(item.kind==='insert'){state.inserts.push('');state.insertArtworks.push(item.data)}
+      if(item.kind==='front'){state.customFront=item.data;state.rotations.front=0;}
+      else if(item.kind==='back'){state.customBack=item.data;state.rotations.back=0;}
+      else if(item.kind==='insert'){state.inserts.push('');state.insertArtworks.push(item.data);state.rotations.inserts.push(0)}
       if(item.saveAsTemplate)uploadedTemplates.push(uploadedTemplate({...item,data:await compactShareImage(item.data)}));
     }
-    if(pendingUploads.some(item=>item.kind==='insert')){state.active=state.inserts.length-1;state.page='insert'}
+    if(pendingUploads.some(item=>item.kind==='insert')){state.active=state.inserts.length-1;state.page='insert'}else if(pendingUploads.some(item=>item.kind==='front'))state.page='front';else if(pendingUploads.some(item=>item.kind==='back'))state.page='back';
     pendingUploads=[];renderUploadQueue();paint();
     if(uploadedTemplates.length){templates.unshift(...uploadedTemplates);if(persistTemplates())toast(`${uploadedTemplates.length} image ${uploadedTemplates.length===1?'template':'templates'} saved to your gallery`)}else toast('Images assigned to their card pages');
   });
@@ -182,10 +229,50 @@
   $('#templateName').addEventListener('keydown',e=>{if(e.key==='Enter')$('#confirmSaveTemplate').click();if(e.key==='Escape')$('#cancelSaveTemplate').click()});
   $('#galleryToggle').addEventListener('click',()=>{const collapsed=$('#templateList').hidden;$('#templateList').hidden=!collapsed;$('#galleryToggle').textContent=collapsed?'−':'+';$('#galleryToggle').setAttribute('aria-expanded',String(collapsed))});
   $('#importFile').addEventListener('change',async e=>{try{loadState(JSON.parse(await e.target.files[0].text()));activeSavedCardId=null;updateSaveCardButton();toast('Your card is ready to edit')}catch{toast('That card file could not be opened')}e.target.value=''});
-  function loadState(data){Object.assign(state,data);state.layout=data.layout||{envelopeTitle:{x:50,y:-12,size:14},recipient:{x:70,y:20,size:24},message:{x:10.8,y:7.1,w:78.5,h:79.2,size:16},signature:{x:25,y:91,size:18},cardTitle:{x:50,y:89,size:24}};if(state.layout.recipient?.x===50&&state.layout.recipient?.y===43)state.layout.recipient={...state.layout.recipient,x:70,y:20};if(state.layout.cardTitle?.x===50&&state.layout.cardTitle?.y===95)state.layout.cardTitle={...state.layout.cardTitle,y:89};if(!Array.isArray(state.inserts)||!state.inserts.length)state.inserts=[''];const oldArt=Array.isArray(data.insertArtworks)?data.insertArtworks:state.inserts.map((_,i)=>i===0?(data.customInside||null):null),newText=[],newArt=[];state.inserts.forEach((text,i)=>{const lines=wrapLines(text,31,100);if(!lines.length){newText.push('');newArt.push(oldArt[i]||null);return}for(let start=0;start<lines.length;start+=8){newText.push(lines.slice(start,start+8).join('\n'));newArt.push(oldArt[i]||null)}});state.inserts=newText;state.insertArtworks=newArt;state.active=Math.min(state.active||0,state.inserts.length-1);state.page='front';$('#recipient').value=state.recipient||'';$('#recipientAddress').value=state.recipientAddress||'';$('#cardTitle').value=state.cardTitle||'';$('#sender').value=state.sender||'';$('#waxToggle').checked=state.wax!==false;$('#stampToggle').checked=state.stamp!==false;paint()}
+  function loadState(data){Object.assign(state,data);state.cardSize=data.cardSize==='4x6'?'4x6':'original';const normalizeRotation=value=>[0,90,180,270].includes(value)?value:0;state.rotations={front:normalizeRotation(data.rotations?.front),back:normalizeRotation(data.rotations?.back),inserts:[]};state.layout=data.layout||{envelopeTitle:{x:50,y:-12,size:14},recipient:{x:70,y:20,size:24},message:{x:10.8,y:7.1,w:78.5,h:79.2,size:16},signature:{x:25,y:91,size:18},cardTitle:{x:50,y:89,size:24}};if(state.layout.recipient?.x===50&&state.layout.recipient?.y===43)state.layout.recipient={...state.layout.recipient,x:70,y:20};if(state.layout.cardTitle?.x===50&&state.layout.cardTitle?.y===95)state.layout.cardTitle={...state.layout.cardTitle,y:89};if(!Array.isArray(state.inserts)||!state.inserts.length)state.inserts=[''];const oldArt=Array.isArray(data.insertArtworks)?data.insertArtworks:state.inserts.map((_,i)=>i===0?(data.customInside||null):null),newText=[],newArt=[],newRotations=[];state.inserts.forEach((text,i)=>{const lines=wrapLines(text,31,100);if(!lines.length){newText.push('');newArt.push(oldArt[i]||null);newRotations.push(normalizeRotation(data.rotations?.inserts?.[i]));return}for(let start=0;start<lines.length;start+=8){newText.push(lines.slice(start,start+8).join('\n'));newArt.push(oldArt[i]||null);newRotations.push(normalizeRotation(data.rotations?.inserts?.[i]))}});state.rotations.inserts=newRotations;state.inserts=newText;state.insertArtworks=newArt;state.active=Math.min(state.active||0,state.inserts.length-1);state.page='front';$('#recipient').value=state.recipient||'';$('#recipientAddress').value=state.recipientAddress||'';$('#cardTitle').value=state.cardTitle||'';$('#sender').value=state.sender||'';$('#waxToggle').checked=state.wax!==false;$('#stampToggle').checked=state.stamp!==false;paint()}
   function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
   function drawImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=url})}
-  $('#downloadBtn').addEventListener('click',async()=>{try{saveMessage();const w=900,h=1225,pages=2+state.inserts.length,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');canvas.width=w*2;canvas.height=h*Math.ceil(pages/2);const front=await drawImage(state.customFront||`Photos/${state.design}.png`);ctx.drawImage(front,0,0,w,h);if(state.customBack){const back=await drawImage(state.customBack);ctx.drawImage(back,w,0,w,h)}else{ctx.fillStyle='#f5ead3';ctx.fillRect(w,0,w,h)}for(let i=0;i<state.inserts.length;i++){const art=await drawImage(state.insertArtworks[i]||state.customInside||`Photos/${state.design}-1.png`),slot=i+2,x=(slot%2)*w,y=Math.floor(slot/2)*h,layout=state.layout.message;ctx.drawImage(art,x,y,w,h);ctx.fillStyle='#574936';ctx.font=`${Math.round(layout.size*w/260)}px ${state.font==='caveat'?'cursive':state.font==='serif'?'Georgia':state.font==='sans'?'sans-serif':'cursive'}`;ctx.textBaseline='middle';wrapLines(state.inserts[i]).slice(0,8).forEach((line,j)=>ctx.fillText(line,x+w*layout.x/100,y+h*(layout.y/100+(j+.5)*layout.h/800),w*layout.w/100));if(state.sender){ctx.textAlign='left';ctx.font=`${Math.round(state.layout.signature.size*w/260)}px cursive`;ctx.fillText(`— ${state.sender}`,x+w*state.layout.signature.x/100,y+h*state.layout.signature.y/100);ctx.textAlign='left'}}canvas.toBlob(blob=>download(blob,'dearly-pages.png'),'image/png');toast('Card pages are downloading')}catch{toast('Could not create the PNG. Try again in a moment.')}});
+  $('#downloadBtn').addEventListener('click',async()=>{
+    try{
+      saveMessage();
+      const pages=[{page:'front'},{page:'back'},...state.inserts.map((_,index)=>({page:'insert',index}))];
+      for(const panel of pages){
+        panel.art=await drawImage(pageSource(panel.page,panel.index));
+        const geometry=pageGeometry(panel.art.naturalWidth,panel.art.naturalHeight,pageRotation(panel.page,panel.index));
+        const scale=state.cardSize==='4x6'?1:Math.min(1,1800/Math.max(geometry.width,geometry.height));
+        Object.assign(panel,geometry,{width:Math.max(1,Math.round(geometry.width*scale)),height:Math.max(1,Math.round(geometry.height*scale))});
+      }
+      const rows=[];
+      for(let i=0;i<pages.length;i+=2)rows.push(pages.slice(i,i+2));
+      const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+      canvas.width=Math.max(...rows.map(row=>row.reduce((sum,panel)=>sum+panel.width,0)));
+      canvas.height=rows.reduce((sum,row)=>sum+Math.max(...row.map(panel=>panel.height)),0);
+      let y=0;
+      for(const row of rows){
+        let x=0;
+        for(const panel of row){
+          const {width:w,height:h,rotation,sideways,art,page,index}=panel;
+          ctx.fillStyle='#f5ead3';ctx.fillRect(x,y,w,h);
+          if(page!=='back'||state.customBack){
+            const fitWidth=sideways?h:w,fitHeight=sideways?w:h;
+            const scale=Math.min(fitWidth/art.naturalWidth,fitHeight/art.naturalHeight);
+            ctx.save();ctx.translate(x+w/2,y+h/2);ctx.rotate(rotation*Math.PI/180);
+            const aw=art.naturalWidth*scale,ah=art.naturalHeight*scale;
+            ctx.drawImage(art,-aw/2,-ah/2,aw,ah);ctx.restore();
+          }
+          if(page==='insert'){
+            const layout=state.layout.message,signature=state.layout.signature;
+            ctx.fillStyle='#574936';ctx.font=Math.round(layout.size*w/260)+'px '+fontStack();ctx.textBaseline='middle';ctx.textAlign='left';
+            wrapLines(state.inserts[index]).slice(0,8).forEach((line,j)=>ctx.fillText(line,x+w*layout.x/100,y+h*(layout.y/100+(j+.5)*layout.h/800),w*layout.w/100));
+            if(state.sender){ctx.textAlign='center';ctx.font=Math.round(signature.size*w/260)+'px cursive';ctx.fillText('— '+state.sender,x+w*signature.x/100,y+h*signature.y/100,w*.35)}
+          }
+          x+=w;
+        }
+        y+=Math.max(...row.map(panel=>panel.height));
+      }
+      canvas.toBlob(blob=>{if(blob){download(blob,'dearly-pages.png');toast('Card pages are downloading')}else toast('Could not create the PNG')},'image/png');
+    }catch{toast('Could not create the PNG. Try again in a moment.')}
+  });
   if(recipientMode){document.body.classList.add('recipient-view');(async()=>{try{if(params.has('id')){const {data,error}=await supabase.from('cards').select('data').eq('slug',params.get('id')).single();if(error)throw error;loadState(data.data)}else if(params.has('card')){const data=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(params.get('card'))))));loadState(data)}else{const encoded=(hashParams.get('cardz')||hashParams.get('cardb')).replace(/-/g,'+').replace(/_/g,'/'),binary=atob(encoded.padEnd(Math.ceil(encoded.length/4)*4,'=')),packed=Uint8Array.from(binary,ch=>ch.charCodeAt(0));let decoded;if(hashParams.has('cardz')){const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'));decoded=await new Response(stream).text()}else decoded=new TextDecoder().decode(packed);loadState(JSON.parse(decoded))}}catch(error){console.error(error);toast('This card link could not be opened. Check Supabase setup or the link.')}})()}
   const wand=document.createElement('div');wand.className='wand';wand.textContent='❄';document.body.append(wand);let last=0;
   document.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||recipientMode)return;wand.style.left=`${e.clientX}px`;wand.style.top=`${e.clientY}px`;wand.classList.add('active');if(Date.now()-last>90){const f=document.createElement('span');f.className='flake';f.textContent=Math.random()>.5?'✧':'·';f.style.cssText=`--x:${e.clientX/window.innerWidth*100}%;--y:${e.clientY/window.innerHeight*100}%;--dx:${Math.round((Math.random()-.5)*55)}px;--size:${8+Math.random()*8}px`;$('.snow-layer').append(f);setTimeout(()=>f.remove(),2600);last=Date.now()}});

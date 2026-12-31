@@ -27,3 +27,14 @@
 .recipient-card .card-wrap,.recipient-inside .card-wrap{width:min(52vh,592px,73.6vw)}
 .stage:not(.recipient-envelope):not(.recipient-card):not(.recipient-inside) .editable-text::after{right:-10px;bottom:-10px;width:19px;height:19px;border-radius:2px;box-shadow:0 1px 5px #37261977}
 body:not(.recipient-view) .stage-hint{display:none}.stage:not(.recipient-envelope):not(.recipient-card):not(.recipient-inside) .editable-text{pointer-events:auto;z-index:6}.stage:not(.recipient-envelope):not(.recipient-card):not(.recipient-inside) .editable-text.dragging{cursor:grabbing;z-index:20!important}
+
+/* Card format controls and artwork sized to the current page. */
+.card-format{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 11px;color:#766c5b;font-size:10px}
+.card-format[hidden],.recipient-view .card-format{display:none}
+.card-format select{width:auto;padding:7px 9px;font-size:10px}
+.card-format .rotate-button{display:grid;place-items:center;width:32px;height:32px;border:1px solid #ded6c7;background:#fffdf7;font-size:21px;line-height:1}
+.card-format .rotate-button:hover{border-color:#a78a5d;background:#f7f1e3}
+#pageDimensions{margin-left:auto;color:#918876}
+.card-wrap{aspect-ratio:auto}
+.card-art{inset:auto;left:50%;top:50%;object-fit:contain;transform-origin:center}
+.upload-item img,.template-thumb{object-fit:contain}
