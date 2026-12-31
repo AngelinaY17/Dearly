@@ -21,6 +21,8 @@
   state.cardSize='original';
   state.rotations={front:0,back:0,inserts:[0]};
   const stage = $('#stage'), message = $('#message');
+  const referenceWidth=1000;
+  const artworkSizes=new Map();
   let pendingUploads=[];
   const templateStorageKey='dearly.saved-templates.v1';
   let templates=[];
@@ -43,9 +45,10 @@
   }
   function paintMessage(){
     const box=$('#insideMessage'); box.replaceChildren();
-    wrapLines(state.inserts[state.active]||'').forEach(text=>{const row=document.createElement('div');row.className='writing-line';row.textContent=text;box.append(row)});
+    const lines=recipientMode&&state.insertCompositions?.[state.active]?state.insertCompositions[state.active].lines:wrapLines(state.inserts[state.active]||'');
+    lines.forEach(text=>{const row=document.createElement('div');row.className='writing-line';row.textContent=text;box.append(row)});
     box.style.fontFamily=fontStack();
-    $('#insideSign').textContent=state.sender?`— ${state.sender}`:'';
+    $('#insideSign').textContent=recipientMode&&state.insertCompositions?.[state.active]?state.insertCompositions[state.active].signatureText:state.sender?`— ${state.sender}`:'';
   }
   function pageSource(page,index=state.active){
     if(page==='front')return state.customFront||'Photos/'+state.design+'.png';
@@ -60,22 +63,55 @@
     if(state.cardSize==='4x6') [width,height]=width>height?[1800,1200]:[1200,1800];
     return {width:sideways?height:width,height:sideways?width:height,rotation,sideways};
   }
+  function knownArtworkSize(source){
+    if(/^Photos\/G[12](?:-[12])?\.png$/.test(source))return {width:436,height:594};
+    return artworkSizes.get(source);
+  }
+  function compositionGeometry(page,index=state.active){
+    const artwork=knownArtworkSize(pageSource(page,index));
+    if(!artwork)return null;
+    return pageGeometry(artwork.width,artwork.height,pageRotation(page,index));
+  }
+  function setPageArtwork(page){
+    const image=$('#cardArt'),source=pageSource(page);
+    if(image.getAttribute('src')!==source)image.src=source;
+  }
   function updateCardGeometry(){
-    const image=$('#cardArt'),wrap=$('#cardWrap');
+    if(state.page==='envelope'){
+      $('#cardFormat').hidden=true;
+      applyTextLayouts();
+      return;
+    }
+    const image=$('#cardArt'),wrap=$('#cardWrap'),card=$('#card');
+    const source=pageSource(state.page);
+    if(image.getAttribute('src')===source&&image.complete&&image.naturalWidth){
+      artworkSizes.set(source,{width:image.naturalWidth,height:image.naturalHeight});
+    }
     const rotation=pageRotation(state.page);
-    const {width,height,sideways}=pageGeometry(image.naturalWidth||436,image.naturalHeight||594,rotation);
-    const ratio=width/height,frame=recipientMode?28:0;
+    const geometry=compositionGeometry(state.page);
+    const {width,height,sideways}=geometry||pageGeometry(436,594,rotation);
+    // Lay out the complete page in one fixed coordinate space. Only the
+    // outer presentation scale changes with screen size or page animations.
+    const frozenRatio=recipientMode&&state.page==='insert'?state.insertCompositions?.[state.active]?.ratio:null;
+    const ratio=Number.isFinite(frozenRatio)&&frozenRatio>0?frozenRatio:width/height,referenceHeight=referenceWidth/ratio,frame=recipientMode?28:0;
     const maxWidth=recipientMode?Math.min(stage.clientWidth*.88,740):Math.min(stage.clientWidth*.82,430);
     const maxHeight=recipientMode?stage.clientHeight*.79:stage.clientHeight-76;
     const displayWidth=Math.max(1,Math.min(maxWidth-frame,(maxHeight-frame)*ratio));
     const displayHeight=displayWidth/ratio;
     wrap.style.width=(displayWidth+frame)+'px';
     wrap.style.height=(displayHeight+frame)+'px';
-    image.style.width=(sideways?displayHeight:displayWidth)+'px';
-    image.style.height=(sideways?displayWidth:displayHeight)+'px';
+    card.style.width=referenceWidth+'px';
+    card.style.height=referenceHeight+'px';
+    const presentationScale=displayWidth/referenceWidth;
+    card.style.transform='scale('+presentationScale+')';
+    card.style.setProperty('--handle-size',(19/presentationScale)+'px');
+    card.style.setProperty('--handle-offset',(-10/presentationScale)+'px');
+    card.style.visibility=geometry&&image.complete?'visible':'hidden';
+    image.style.width=(sideways?referenceHeight:referenceWidth)+'px';
+    image.style.height=(sideways?referenceWidth:referenceHeight)+'px';
     image.style.transform='translate(-50%,-50%) rotate('+rotation+'deg)';
     $('#cardSize').value=state.cardSize;
-    $('#cardFormat').hidden=state.page==='envelope';
+    $('#cardFormat').hidden=false;
     $('#pageDimensions').textContent=state.cardSize==='4x6'?(width===1200?'4 × 6':'6 × 4')+' in':width===height?'Square':width>height?'Landscape':'Portrait';
     applyTextLayouts();
   }
@@ -101,14 +137,14 @@
     const image=$('#cardArt'), back=$('#backPlaceholder');
     stage.classList.toggle('editor-envelope-preview',!recipientMode&&state.page==='envelope');stage.classList.toggle('editor-front-preview',!recipientMode&&state.page==='front');
     if(state.page==='envelope'){image.style.display='none';back.style.display='none';$('#insideMessage').style.display='none';$('#insideSign').style.display='none'}
-    else if(state.page==='front'){image.src=pageSource('front');image.style.display='block';back.style.display='none';$('#insideMessage').style.display='none';$('#insideSign').style.display='none'}
+    else if(state.page==='front'){setPageArtwork('front');image.style.display='block';back.style.display='none';$('#insideMessage').style.display='none';$('#insideSign').style.display='none'}
     else if(state.page==='back'){
-      image.src=pageSource('back');
+      setPageArtwork('back');
       if(state.customBack){image.style.display='block';back.style.display='none'}
       else{image.style.display='none';back.style.display='grid'}
       $('#insideMessage').style.display='none';$('#insideSign').style.display='none';
     }else{
-      image.src=pageSource('insert');image.style.display='block';back.style.display='none';paintMessage();$('#insideMessage').style.display='grid';$('#insideSign').style.display=state.sender?'block':'none';
+      setPageArtwork('insert');image.style.display='block';back.style.display='none';paintMessage();$('#insideMessage').style.display='grid';$('#insideSign').style.display=state.sender?'block':'none';
     }
     document.querySelectorAll('.page-button').forEach(b=>b.classList.toggle('active',b.dataset.page===state.page));
     const title=String(state.cardTitle||'').trim();
@@ -129,9 +165,14 @@
     return Math.min(preferred,width*100/longest,height*.9);
   }
   function insertTypography(index,width,height){
+    const frozen=recipientMode?state.insertCompositions?.[index]:null;
+    if(frozen){
+      const scale=width/referenceWidth;
+      return {lines:frozen.lines,messageSize:frozen.messageSize*scale,signatureSize:frozen.signatureSize*scale,signatureText:frozen.signatureText};
+    }
     const {message,signature}=state.insertLayouts[index];
     const lines=wrapLines(state.inserts[index]).slice(0,8);
-    const scale=Math.min(width/260,height/(260*594/436));
+    const scale=width/260;
     const messageSize=fitTextSize(lines,fontStack(),message.size*scale,width*message.w/100,height*message.h/800);
     const signatureText=state.sender?'— '+state.sender:'';
     const signatureSize=fitTextSize([signatureText],signatureFont,signature.size*scale,width*.35,height*.1);
@@ -142,7 +183,7 @@
   }
   function applyTextLayouts(){
     const card=$('#card');
-    const width=card.clientWidth||260,height=card.clientHeight||354;
+    const width=referenceWidth,height=parseFloat(card.style.height)||referenceWidth*594/436;
     const typography=insertTypography(state.active,width,height);
     const bindings=[['envelopeTitle',$('#envelopeTitlePreview')],['recipient',$('#recipientPreview')],['message',$('#insideMessage')],['signature',$('#insideSign')],['cardTitle',$('#recipientCardTitle')]];
     for(const [key,element] of bindings){
@@ -225,7 +266,8 @@
   $('#sender').addEventListener('input',e=>{state.sender=e.target.value;paint()});
   for(const [selector,key] of [['#envelopeTitlePreview','envelopeTitle'],['#recipientPreview','recipient'],['#insideMessage','message'],['#insideSign','signature'],['#recipientCardTitle','cardTitle']])bindTextBox($(selector),key);
   $('#waxToggle').addEventListener('change',e=>{state.wax=e.target.checked;paint()});$('#stampToggle').addEventListener('change',e=>{state.stamp=e.target.checked;paint()});
-  function flipAnimation(){stage.classList.remove('page-flip');void stage.offsetWidth;stage.classList.add('page-flip');setTimeout(()=>stage.classList.remove('page-flip'),850)}
+  let flipTimer;
+  function flipAnimation(){clearTimeout(flipTimer);stage.classList.remove('page-flip');void stage.offsetWidth;stage.classList.add('page-flip');flipTimer=setTimeout(()=>stage.classList.remove('page-flip'),850)}
   function revealEnvelope(){state.recipientStep=1;state.active=0;state.page='front';paint();flipAnimation();snow(50,65,26);setTimeout(()=>snow(50,52,15),450)}
   $('#envelope').addEventListener('click',()=>{if(recipientMode)revealEnvelope()});
   $('#envelope').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&recipientMode){e.preventDefault();revealEnvelope()}});
@@ -261,7 +303,24 @@
     if(uploadedTemplates.length){templates.unshift(...uploadedTemplates);if(persistTemplates())toast(`${uploadedTemplates.length} image ${uploadedTemplates.length===1?'template':'templates'} saved to your gallery`)}else toast('Images assigned to their card pages');
   });
   $('#clearUploads').addEventListener('click',()=>{pendingUploads=[];renderUploadQueue()});
-  function cardData(){saveMessage();return {...state,recipientStep:0}}
+  function cardData(){
+    saveMessage();
+    const insertCompositions=state.inserts.map((_,index)=>{
+      const geometry=compositionGeometry('insert',index);
+      return geometry?{...insertTypography(index,referenceWidth,referenceWidth*geometry.height/geometry.width),ratio:geometry.width/geometry.height}:null;
+    });
+    return {...state,insertCompositions,recipientStep:0};
+  }
+  async function prepareShareComposition(){
+    await Promise.all([document.fonts.load('100px '+fontStack()),document.fonts.load('100px '+signatureFont)]).catch(()=>{});
+    await document.fonts.ready;
+    await Promise.all(state.inserts.map(async(_,index)=>{
+      const source=pageSource('insert',index);
+      if(knownArtworkSize(source))return;
+      const image=await drawImage(source);
+      artworkSizes.set(source,{width:image.naturalWidth,height:image.naturalHeight});
+    }));
+  }
   async function compactShareImage(source){
     if(typeof source!=='string'||!source.startsWith('data:image/'))return source;
     try{const original=await fetch(source).then(response=>response.blob()),bitmap=await createImageBitmap(original),ratio=Math.min(1,1800/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();const webp=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.88));if(!webp||webp.size>=original.size)return source;const bytes=new Uint8Array(await webp.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return `data:image/webp;base64,${btoa(binary)}`}catch{return source}
@@ -278,6 +337,7 @@
   }
   async function shareURL(){
     if(!supabase)throw new Error('The Supabase client did not load. Check the Supabase script in index.html.');
+    await prepareShareComposition();
     const sourceCard=cardData();delete sourceCard.recipientAddress;
     for(let attempt=0;attempt<3;attempt++){
       const slug=newShareSlug(),publicCard=JSON.parse(JSON.stringify(sourceCard));
@@ -311,7 +371,7 @@
     if(state.layout.cardTitle.x===50&&state.layout.cardTitle.y===95)state.layout.cardTitle={...state.layout.cardTitle,y:89};
     if(!Array.isArray(state.inserts)||!state.inserts.length)state.inserts=[''];
     const oldArt=Array.isArray(data.insertArtworks)?data.insertArtworks:state.inserts.map((_,i)=>i===0?(data.customInside||null):null);
-    const newText=[],newArt=[],newRotations=[],newLayouts=[];
+    const newText=[],newArt=[],newRotations=[],newLayouts=[],newCompositions=[];
     state.inserts.forEach((text,i)=>{
       const lines=wrapLines(text,31,100);
       for(let start=0;start<Math.max(1,lines.length);start+=8){
@@ -319,10 +379,14 @@
         newArt.push(oldArt[i]||null);
         newRotations.push(normalizeRotation(data.rotations?.inserts?.[i]));
         newLayouts.push(createInsertLayout(data.insertLayouts?.[i]||data.layout||{}));
+        const saved=data.insertCompositions?.[i];
+        const valid=saved&&Array.isArray(saved.lines)&&saved.lines.every(line=>typeof line==='string')&&Number.isFinite(saved.messageSize)&&saved.messageSize>0&&Number.isFinite(saved.signatureSize)&&saved.signatureSize>0&&typeof saved.signatureText==='string';
+        newCompositions.push(valid&&start===0&&lines.length<=8?saved:null);
       }
     });
     state.rotations.inserts=newRotations;
     state.insertLayouts=newLayouts;
+    state.insertCompositions=newCompositions;
     state.inserts=newText;
     state.insertArtworks=newArt;
     state.active=Math.max(0,Math.min(state.active||0,state.inserts.length-1));
