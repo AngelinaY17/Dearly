@@ -38,3 +38,9 @@ body:not(.recipient-view) .stage-hint{display:none}.stage:not(.recipient-envelop
 .card-wrap{aspect-ratio:auto}
 .card-art{inset:auto;left:50%;top:50%;object-fit:contain;transform-origin:center}
 .upload-item img,.template-thumb{object-fit:contain}
+
+/* Insert text remains positioned in percentages of the current card. */
+.inside-message{right:auto;bottom:auto;grid-template-rows:repeat(8,minmax(0,1fr));overflow:visible}
+.inside-message .writing-line{padding-left:0;min-width:0;min-height:0;line-height:1}
+.inside-sign{overflow:visible;line-height:1;text-align:center}
+.recipient-view .inside-message,.recipient-view .inside-sign{pointer-events:none}

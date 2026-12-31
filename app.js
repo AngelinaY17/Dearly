@@ -6,7 +6,18 @@
   const supabaseUrl = 'https://gsubcowuiebigzkllcvu.supabase.co';
   const supabasePublishableKey = 'sb_publishable_uPwHPTn8edKtZ3PE-72mkQ_DMF6jhu_';
   const supabase = window.supabase?.createClient(supabaseUrl,supabasePublishableKey);
-  const state = {design:'G1', inserts:[''], insertArtworks:[null], active:0, page:'front', font:'caveat', recipient:'', recipientAddress:'', cardTitle:'', sender:'', wax:true, stamp:true, customFront:null, customBack:null, customInside:null, layout:{envelopeTitle:{x:50,y:-12,size:14},recipient:{x:70,y:20,size:24},message:{x:10.8,y:7.1,w:78.5,h:79.2,size:16},signature:{x:25,y:91,size:18},cardTitle:{x:50,y:89,size:24}},recipientStep:0};
+  const defaultLayouts = {
+    envelopeTitle:{x:50,y:-12,size:14}, recipient:{x:70,y:20,size:24},
+    message:{x:10.8,y:7.1,w:78.5,h:79.2,size:16}, signature:{x:25,y:91,size:18},
+    cardTitle:{x:50,y:89,size:24}
+  };
+  function createLayouts(saved={}){
+    return Object.fromEntries(Object.entries(defaultLayouts).map(([key,defaults])=>[key,{...defaults,...saved[key]}]));
+  }
+  function createInsertLayout(saved={}){
+    return {message:{...defaultLayouts.message,...saved.message},signature:{...defaultLayouts.signature,...saved.signature}};
+  }
+  const state = {design:'G1', inserts:[''], insertArtworks:[null], insertLayouts:[createInsertLayout()], active:0, page:'front', font:'caveat', recipient:'', recipientAddress:'', cardTitle:'', sender:'', wax:true, stamp:true, customFront:null, customBack:null, customInside:null, layout:createLayouts(),recipientStep:0};
   state.cardSize='original';
   state.rotations={front:0,back:0,inserts:[0]};
   const stage = $('#stage'), message = $('#message');
@@ -110,24 +121,85 @@
     $('#stageHint').textContent=recipientMode?'':state.page==='insert'?'Your message follows the lines on the insert':`${state.page[0].toUpperCase()+state.page.slice(1)} page`;
   }
   function saveMessage(){state.inserts[state.active]=message.value}
+  const textMeasure=document.createElement('canvas').getContext('2d');
+  const signatureFont="'Caveat', cursive";
+  function fitTextSize(lines,font,preferred,width,height){
+    textMeasure.font='100px '+font;
+    const longest=Math.max(1,...lines.map(line=>textMeasure.measureText(line).width));
+    return Math.min(preferred,width*100/longest,height*.9);
+  }
+  function insertTypography(index,width,height){
+    const {message,signature}=state.insertLayouts[index];
+    const lines=wrapLines(state.inserts[index]).slice(0,8);
+    const scale=Math.min(width/260,height/(260*594/436));
+    const messageSize=fitTextSize(lines,fontStack(),message.size*scale,width*message.w/100,height*message.h/800);
+    const signatureText=state.sender?'— '+state.sender:'';
+    const signatureSize=fitTextSize([signatureText],signatureFont,signature.size*scale,width*.35,height*.1);
+    return {lines,messageSize,signatureSize,signatureText};
+  }
+  function textLayout(key){
+    return key==='message'||key==='signature'?state.insertLayouts[state.active][key]:state.layout[key];
+  }
   function applyTextLayouts(){
-    state.layout=state.layout||{};
-    const defaults={envelopeTitle:{x:50,y:-12,size:14},recipient:{x:70,y:20,size:24},message:{x:10.8,y:7.1,w:78.5,h:79.2,size:16},signature:{x:25,y:91,size:18},cardTitle:{x:50,y:89,size:24}};
-    for(const key of Object.keys(defaults))state.layout[key]={...defaults[key],...(state.layout[key]||{})};
+    const card=$('#card');
+    const width=card.clientWidth||260,height=card.clientHeight||354;
+    const typography=insertTypography(state.active,width,height);
     const bindings=[['envelopeTitle',$('#envelopeTitlePreview')],['recipient',$('#recipientPreview')],['message',$('#insideMessage')],['signature',$('#insideSign')],['cardTitle',$('#recipientCardTitle')]];
-    for(const [key,element] of bindings){const layout=state.layout[key];element.style.left=`${layout.x}%`;element.style.top=`${layout.y}%`;const baseWidth=key==='message'||key==='signature'?260:key==='cardTitle'?260:400;const surface=key==='cardTitle'?$('#cardWrap'):element.parentElement;const scale=(surface?.getBoundingClientRect().width||baseWidth)/baseWidth;element.style.fontSize=`${layout.size*scale}px`;if(key==='message'){element.style.width=`${layout.w}%`;element.style.height=`${layout.h}%`;element.style.transform='none'}else element.style.transform='translate(-50%,-50%)'}
+    for(const [key,element] of bindings){
+      const layout=textLayout(key);
+      element.style.left=layout.x+'%';
+      element.style.top=layout.y+'%';
+      if(key==='message'){
+        element.style.width=layout.w+'%';
+        element.style.height=layout.h+'%';
+        element.style.fontSize=typography.messageSize+'px';
+        element.style.transform='none';
+      }else{
+        const baseWidth=key==='cardTitle'?260:400;
+        const surface=key==='cardTitle'?$('#cardWrap'):element.parentElement;
+        const scale=(surface.clientWidth||baseWidth)/baseWidth;
+        element.style.fontSize=(key==='signature'?typography.signatureSize:layout.size*scale)+'px';
+        element.style.transform='translate(-50%,-50%)';
+      }
+    }
   }
   function bindTextBox(element,key){
     element.addEventListener('pointerdown',event=>{
-      if(recipientMode||!event.isPrimary)return;
-      const rect=element.getBoundingClientRect(),parent=element.parentElement.getBoundingClientRect(),layout=state.layout[key];
-      const resizing=event.clientX>rect.right-30&&event.clientY>rect.bottom-30;
+      if(recipientMode||!event.isPrimary||event.button!==0)return;
+      const rect=element.getBoundingClientRect(),parent=element.parentElement.getBoundingClientRect(),layout=textLayout(key);
+      if(!parent.width||!parent.height)return;
+      const resizing=event.clientX>=rect.right-14&&event.clientY>=rect.bottom-14;
       event.preventDefault();event.stopPropagation();
       element.setPointerCapture(event.pointerId);element.classList.add('dragging');
       const startX=event.clientX,startY=event.clientY,start={...layout};
-      const move=e=>{if(e.pointerId!==event.pointerId)return;const dx=e.clientX-startX,dy=e.clientY-startY;if(resizing){layout.size=Math.max(10,Math.min(48,start.size+(dx+dy)/8));if(key==='message'){layout.w=Math.max(35,Math.min(95,start.w+dx/parent.width*100));layout.h=Math.max(40,Math.min(90,start.h+dy/parent.height*100))}}else{layout.x=Math.max(-5,Math.min(105,start.x+dx/parent.width*100));layout.y=Math.max(-25,Math.min(105,start.y+dy/parent.height*100))}applyTextLayouts()};
-      const done=e=>{if(e.pointerId!==event.pointerId)return;document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',done);document.removeEventListener('pointercancel',done);element.classList.remove('dragging')};
-      document.addEventListener('pointermove',move);document.addEventListener('pointerup',done);document.addEventListener('pointercancel',done);
+      const move=e=>{
+        if(e.pointerId!==event.pointerId)return;
+        const dx=e.clientX-startX,dy=e.clientY-startY;
+        const percentX=dx/parent.width*100,percentY=dy/parent.height*100;
+        if(resizing){
+          if(key==='message'){
+            layout.w=Math.max(8,Math.min(100,start.w+percentX));
+            layout.h=Math.max(8,Math.min(100,start.h+percentY));
+            layout.size=Math.max(3,Math.min(96,start.size*Math.min(layout.w/start.w,layout.h/start.h)));
+          }else{
+            layout.size=Math.max(3,Math.min(96,start.size+(percentX+percentY)*.25));
+          }
+        }else{
+          layout.x=Math.max(-5,Math.min(105,start.x+percentX));
+          layout.y=Math.max(-25,Math.min(105,start.y+percentY));
+        }
+        applyTextLayouts();
+      };
+      const done=e=>{
+        if(e.pointerId!==event.pointerId)return;
+        document.removeEventListener('pointermove',move);
+        document.removeEventListener('pointerup',done);
+        document.removeEventListener('pointercancel',done);
+        element.classList.remove('dragging');
+      };
+      document.addEventListener('pointermove',move);
+      document.addEventListener('pointerup',done);
+      document.addEventListener('pointercancel',done);
     });
   }
   function persistTemplates(){try{localStorage.setItem(templateStorageKey,JSON.stringify(templates));renderTemplates();return true}catch{toast('Browser storage is full. Export this card as JSON to keep it.');return false}}
@@ -143,9 +215,9 @@
   function snow(x,y,n=8){for(let i=0;i<n;i++){const f=document.createElement('span');f.className='flake';f.textContent=['❄','✧','·','❅'][Math.floor(Math.random()*4)];f.style.setProperty('--x',`${Math.max(2,Math.min(96,x+(Math.random()-.5)*18))}%`);f.style.setProperty('--y',`${Math.max(3,Math.min(95,y+(Math.random()-.5)*12))}%`);f.style.setProperty('--dx',`${Math.round((Math.random()-.5)*170)}px`);f.style.setProperty('--size',`${10+Math.random()*15}px`);$('#sparkles').append(f);setTimeout(()=>f.remove(),2600)}}
   document.querySelectorAll('.design').forEach(b=>b.addEventListener('click',()=>{state.design=b.dataset.design;state.customFront=state.customBack=state.customInside=null;state.insertArtworks=state.inserts.map(()=>null);state.rotations={front:0,back:0,inserts:state.inserts.map(()=>0)};paint()}));
   document.querySelectorAll('.page-button').forEach(b=>b.addEventListener('click',()=>{saveMessage();state.page=b.dataset.page;paint()}));
-  message.addEventListener('input',()=>{if(wrapLines(message.value,31,9).length>8){message.value=state.inserts[state.active]||'';toast('This insert fits eight ruled lines. Add another insert to continue.');return}state.inserts[state.active]=message.value;if(state.page==='insert')paintMessage()});
-  $('#addInsert').addEventListener('click',()=>{saveMessage();state.inserts.push('');state.insertArtworks.push(null);state.rotations.inserts.push(0);state.active=state.inserts.length-1;state.page='insert';paint();message.focus()});
-  $('#removeInsert').addEventListener('click',()=>{if(state.inserts.length<2)return;state.inserts.splice(state.active,1);state.insertArtworks.splice(state.active,1);state.rotations.inserts.splice(state.active,1);state.active=Math.max(0,state.active-1);state.page='insert';paint()});
+  message.addEventListener('input',()=>{if(wrapLines(message.value,31,9).length>8){message.value=state.inserts[state.active]||'';toast('This insert fits eight ruled lines. Add another insert to continue.');return}state.inserts[state.active]=message.value;if(state.page==='insert'){paintMessage();applyTextLayouts()}});
+  $('#addInsert').addEventListener('click',()=>{saveMessage();state.inserts.push('');state.insertArtworks.push(null);state.rotations.inserts.push(0);state.insertLayouts.push(createInsertLayout());state.active=state.inserts.length-1;state.page='insert';paint();message.focus()});
+  $('#removeInsert').addEventListener('click',()=>{if(state.inserts.length<2)return;state.inserts.splice(state.active,1);state.insertArtworks.splice(state.active,1);state.rotations.inserts.splice(state.active,1);state.insertLayouts.splice(state.active,1);state.active=Math.max(0,state.active-1);state.page='insert';paint()});
   $('#fontChoice').addEventListener('change',e=>{state.font=e.target.value;paint()});
   $('#recipient').addEventListener('input',e=>{state.recipient=e.target.value;$('#recipientPreview').textContent=state.recipient||'A very lovely person'});
   $('#recipientAddress').addEventListener('input',e=>{state.recipientAddress=e.target.value});
@@ -167,7 +239,7 @@
   $('#artUpload').addEventListener('change',async e=>{const files=[...e.target.files];if(!files.length)return;const read=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});try{pendingUploads.push(...await Promise.all(files.map(async file=>({name:file.name,data:await read(file),kind:'',saveAsTemplate:false}))));renderUploadQueue()}catch{toast('Could not read that image')}e.target.value=''});
   function uploadedTemplate(item){
     const data=JSON.parse(JSON.stringify(state)),baseName=item.name.replace(/\.[^.]+$/,'').trim()||'Uploaded artwork';
-    data.recipient='';data.recipientAddress='';data.cardTitle='';data.sender='';data.inserts=[''];data.insertArtworks=[null];
+    data.recipient='';data.recipientAddress='';data.cardTitle='';data.sender='';data.inserts=[''];data.insertArtworks=[null];data.insertLayouts=[createInsertLayout()];
     data.rotations={front:0,back:0,inserts:[0]};data.customFront=null;data.customBack=null;data.customInside=null;data.active=0;data.page='front';data.recipientStep=0;
     if(item.kind==='front')data.customFront=item.data;
     else if(item.kind==='back')data.customBack=item.data;
@@ -181,7 +253,7 @@
     for(const item of pendingUploads){
       if(item.kind==='front'){state.customFront=item.data;state.rotations.front=0;}
       else if(item.kind==='back'){state.customBack=item.data;state.rotations.back=0;}
-      else if(item.kind==='insert'){state.inserts.push('');state.insertArtworks.push(item.data);state.rotations.inserts.push(0)}
+      else if(item.kind==='insert'){state.inserts.push('');state.insertArtworks.push(item.data);state.rotations.inserts.push(0);state.insertLayouts.push(createInsertLayout())}
       if(item.saveAsTemplate)uploadedTemplates.push(uploadedTemplate({...item,data:await compactShareImage(item.data)}));
     }
     if(pendingUploads.some(item=>item.kind==='insert')){state.active=state.inserts.length-1;state.page='insert'}else if(pendingUploads.some(item=>item.kind==='front'))state.page='front';else if(pendingUploads.some(item=>item.kind==='back'))state.page='back';
@@ -229,12 +301,46 @@
   $('#templateName').addEventListener('keydown',e=>{if(e.key==='Enter')$('#confirmSaveTemplate').click();if(e.key==='Escape')$('#cancelSaveTemplate').click()});
   $('#galleryToggle').addEventListener('click',()=>{const collapsed=$('#templateList').hidden;$('#templateList').hidden=!collapsed;$('#galleryToggle').textContent=collapsed?'−':'+';$('#galleryToggle').setAttribute('aria-expanded',String(collapsed))});
   $('#importFile').addEventListener('change',async e=>{try{loadState(JSON.parse(await e.target.files[0].text()));activeSavedCardId=null;updateSaveCardButton();toast('Your card is ready to edit')}catch{toast('That card file could not be opened')}e.target.value=''});
-  function loadState(data){Object.assign(state,data);state.cardSize=data.cardSize==='4x6'?'4x6':'original';const normalizeRotation=value=>[0,90,180,270].includes(value)?value:0;state.rotations={front:normalizeRotation(data.rotations?.front),back:normalizeRotation(data.rotations?.back),inserts:[]};state.layout=data.layout||{envelopeTitle:{x:50,y:-12,size:14},recipient:{x:70,y:20,size:24},message:{x:10.8,y:7.1,w:78.5,h:79.2,size:16},signature:{x:25,y:91,size:18},cardTitle:{x:50,y:89,size:24}};if(state.layout.recipient?.x===50&&state.layout.recipient?.y===43)state.layout.recipient={...state.layout.recipient,x:70,y:20};if(state.layout.cardTitle?.x===50&&state.layout.cardTitle?.y===95)state.layout.cardTitle={...state.layout.cardTitle,y:89};if(!Array.isArray(state.inserts)||!state.inserts.length)state.inserts=[''];const oldArt=Array.isArray(data.insertArtworks)?data.insertArtworks:state.inserts.map((_,i)=>i===0?(data.customInside||null):null),newText=[],newArt=[],newRotations=[];state.inserts.forEach((text,i)=>{const lines=wrapLines(text,31,100);if(!lines.length){newText.push('');newArt.push(oldArt[i]||null);newRotations.push(normalizeRotation(data.rotations?.inserts?.[i]));return}for(let start=0;start<lines.length;start+=8){newText.push(lines.slice(start,start+8).join('\n'));newArt.push(oldArt[i]||null);newRotations.push(normalizeRotation(data.rotations?.inserts?.[i]))}});state.rotations.inserts=newRotations;state.inserts=newText;state.insertArtworks=newArt;state.active=Math.min(state.active||0,state.inserts.length-1);state.page='front';$('#recipient').value=state.recipient||'';$('#recipientAddress').value=state.recipientAddress||'';$('#cardTitle').value=state.cardTitle||'';$('#sender').value=state.sender||'';$('#waxToggle').checked=state.wax!==false;$('#stampToggle').checked=state.stamp!==false;paint()}
+  function loadState(data){
+    Object.assign(state,data);
+    state.cardSize=data.cardSize==='4x6'?'4x6':'original';
+    const normalizeRotation=value=>[0,90,180,270].includes(value)?value:0;
+    state.rotations={front:normalizeRotation(data.rotations?.front),back:normalizeRotation(data.rotations?.back),inserts:[]};
+    state.layout=createLayouts(data.layout||{});
+    if(state.layout.recipient.x===50&&state.layout.recipient.y===43)state.layout.recipient={...state.layout.recipient,x:70,y:20};
+    if(state.layout.cardTitle.x===50&&state.layout.cardTitle.y===95)state.layout.cardTitle={...state.layout.cardTitle,y:89};
+    if(!Array.isArray(state.inserts)||!state.inserts.length)state.inserts=[''];
+    const oldArt=Array.isArray(data.insertArtworks)?data.insertArtworks:state.inserts.map((_,i)=>i===0?(data.customInside||null):null);
+    const newText=[],newArt=[],newRotations=[],newLayouts=[];
+    state.inserts.forEach((text,i)=>{
+      const lines=wrapLines(text,31,100);
+      for(let start=0;start<Math.max(1,lines.length);start+=8){
+        newText.push(lines.slice(start,start+8).join('\n'));
+        newArt.push(oldArt[i]||null);
+        newRotations.push(normalizeRotation(data.rotations?.inserts?.[i]));
+        newLayouts.push(createInsertLayout(data.insertLayouts?.[i]||data.layout||{}));
+      }
+    });
+    state.rotations.inserts=newRotations;
+    state.insertLayouts=newLayouts;
+    state.inserts=newText;
+    state.insertArtworks=newArt;
+    state.active=Math.max(0,Math.min(state.active||0,state.inserts.length-1));
+    state.page='front';
+    $('#recipient').value=state.recipient||'';
+    $('#recipientAddress').value=state.recipientAddress||'';
+    $('#cardTitle').value=state.cardTitle||'';
+    $('#sender').value=state.sender||'';
+    $('#waxToggle').checked=state.wax!==false;
+    $('#stampToggle').checked=state.stamp!==false;
+    paint();
+  }
   function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
   function drawImage(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=url})}
   $('#downloadBtn').addEventListener('click',async()=>{
     try{
       saveMessage();
+      await document.fonts.ready;
       const pages=[{page:'front'},{page:'back'},...state.inserts.map((_,index)=>({page:'insert',index}))];
       for(const panel of pages){
         panel.art=await drawImage(pageSource(panel.page,panel.index));
@@ -261,10 +367,17 @@
             ctx.drawImage(art,-aw/2,-ah/2,aw,ah);ctx.restore();
           }
           if(page==='insert'){
-            const layout=state.layout.message,signature=state.layout.signature;
-            ctx.fillStyle='#574936';ctx.font=Math.round(layout.size*w/260)+'px '+fontStack();ctx.textBaseline='middle';ctx.textAlign='left';
-            wrapLines(state.inserts[index]).slice(0,8).forEach((line,j)=>ctx.fillText(line,x+w*layout.x/100,y+h*(layout.y/100+(j+.5)*layout.h/800),w*layout.w/100));
-            if(state.sender){ctx.textAlign='center';ctx.font=Math.round(signature.size*w/260)+'px cursive';ctx.fillText('— '+state.sender,x+w*signature.x/100,y+h*signature.y/100,w*.35)}
+            const {message:layout,signature}=state.insertLayouts[index];
+            const {lines,messageSize,signatureSize,signatureText}=insertTypography(index,w,h);
+            ctx.save();
+            ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+            ctx.fillStyle='#433626';ctx.font=messageSize+'px '+fontStack();ctx.textBaseline='middle';ctx.textAlign='left';
+            lines.forEach((line,j)=>ctx.fillText(line,x+w*layout.x/100,y+h*(layout.y/100+(j+.5)*layout.h/800)));
+            if(signatureText){
+              ctx.fillStyle='#684936';ctx.textAlign='center';ctx.font=signatureSize+'px '+signatureFont;
+              ctx.fillText(signatureText,x+w*signature.x/100,y+h*signature.y/100);
+            }
+            ctx.restore();
           }
           x+=w;
         }
@@ -277,4 +390,5 @@
   const wand=document.createElement('div');wand.className='wand';wand.textContent='❄';document.body.append(wand);let last=0;
   document.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||recipientMode)return;wand.style.left=`${e.clientX}px`;wand.style.top=`${e.clientY}px`;wand.classList.add('active');if(Date.now()-last>90){const f=document.createElement('span');f.className='flake';f.textContent=Math.random()>.5?'✧':'·';f.style.cssText=`--x:${e.clientX/window.innerWidth*100}%;--y:${e.clientY/window.innerHeight*100}%;--dx:${Math.round((Math.random()-.5)*55)}px;--size:${8+Math.random()*8}px`;$('.snow-layer').append(f);setTimeout(()=>f.remove(),2600);last=Date.now()}});
   renderTemplates();paint();
+  document.fonts.ready.then(applyTextLayouts);
 })();
