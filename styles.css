@@ -44,8 +44,3 @@ body:not(.recipient-view) .stage-hint{display:none}.stage:not(.recipient-envelop
 .inside-message .writing-line{padding-left:0;min-width:0;min-height:0;line-height:1}
 .inside-sign{overflow:visible;line-height:1;text-align:center}
 .recipient-view .inside-message,.recipient-view .inside-sign{pointer-events:none}
-
-/* Scale the composed card as a single surface, including its text. */
-.card-wrap{overflow:hidden}
-.card{transform-origin:top left;transition:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-.stage:not(.recipient-envelope):not(.recipient-card):not(.recipient-inside) .card .editable-text::after{width:var(--handle-size,19px);height:var(--handle-size,19px);right:var(--handle-offset,-10px);bottom:var(--handle-offset,-10px)}
